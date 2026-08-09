@@ -1,0 +1,16 @@
+:root[data-theme="cascade"][data-color-scheme="dark"] {
+  /* The standalone Embed is already a panel inside its host, so use Cascade's
+     panel surface instead of rendering another page-level deep background. */
+  --background-base: #1e232b !important;
+  --background-weak: #1a1f26 !important;
+  --background-strong: #1e232b !important;
+  --background-stronger: #232933 !important;
+  --surface-base: #1e232b !important;
+  --surface-inset-base: #1a1f26 !important;
+  --surface-raised-base: #232933 !important;
+  --input-base: #1a1f26 !important;
+  --v2-background-bg-deep: #1e232b !important;
+  --v2-background-bg-base: #1e232b !important;
+  --v2-background-bg-layer-01: #1a1f26 !important;
+  --v2-background-bg-layer-02: #232933 !important;
+}

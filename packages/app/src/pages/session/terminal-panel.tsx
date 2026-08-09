@@ -22,7 +22,7 @@ import { createSizing, focusTerminalById } from "@/pages/session/helpers"
 import { getTerminalHandoff, setTerminalHandoff } from "@/pages/session/handoff"
 import { useSessionLayout } from "@/pages/session/session-layout"
 
-export function TerminalPanel() {
+export function TerminalPanel(props: { embedded?: boolean } = {}) {
   const delays = [120, 240]
   const layout = useLayout()
   const terminal = useTerminal()
@@ -200,6 +200,7 @@ export function TerminalPanel() {
     <div
       ref={root}
       id="terminal-panel"
+      data-embed-slot="shell"
       role="region"
       aria-label={language.t("terminal.title")}
       aria-hidden={!opened()}
@@ -209,32 +210,34 @@ export function TerminalPanel() {
         "transition-[height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[height] motion-reduce:transition-none":
           !size.active(),
       }}
-      style={{ height: opened() ? `${pane()}px` : "0px" }}
+      style={{ height: opened() ? (props.embedded ? "100%" : `${pane()}px`) : "0px" }}
     >
-      <div class="hidden md:block" onPointerDown={() => size.start()}>
-        <ResizeHandle
-          classList={{
-            "-top-1": settings.general.newLayoutDesigns(),
-          }}
-          direction="vertical"
-          size={pane()}
-          min={100}
-          max={max()}
-          collapseThreshold={50}
-          onResize={(next) => {
-            size.touch()
-            layout.terminal.resize(next)
-          }}
-          onCollapse={close}
-        />
-      </div>
+      <Show when={!props.embedded}>
+        <div class="hidden md:block" onPointerDown={() => size.start()}>
+          <ResizeHandle
+            classList={{
+              "-top-1": settings.general.newLayoutDesigns(),
+            }}
+            direction="vertical"
+            size={pane()}
+            min={100}
+            max={max()}
+            collapseThreshold={50}
+            onResize={(next) => {
+              size.touch()
+              layout.terminal.resize(next)
+            }}
+            onCollapse={close}
+          />
+        </div>
+      </Show>
       <div
         class="absolute inset-x-0 top-0 flex flex-col overflow-hidden"
         classList={{
           "border-t border-border-weak-base": opened(),
           "pointer-events-none": !opened(),
         }}
-        style={{ height: `${pane()}px` }}
+        style={{ height: props.embedded ? "100%" : `${pane()}px` }}
       >
         <Show
           when={terminal.ready()}

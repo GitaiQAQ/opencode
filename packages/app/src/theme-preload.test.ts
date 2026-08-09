@@ -8,6 +8,7 @@ beforeEach(() => {
   document.head.innerHTML = ""
   document.documentElement.removeAttribute("data-theme")
   document.documentElement.removeAttribute("data-color-scheme")
+  document.documentElement.removeAttribute("style")
   localStorage.clear()
   Object.defineProperty(window, "matchMedia", {
     value: () =>
@@ -19,6 +20,30 @@ beforeEach(() => {
 })
 
 describe("theme preload", () => {
+  test("uses Cascade as the default before mount", () => {
+    run()
+
+    expect(document.documentElement.dataset.theme).toBe("cascade")
+    expect(document.documentElement.dataset.colorScheme).toBe("light")
+    expect(document.documentElement.style.backgroundColor).toBe("#f3f5f7")
+    expect(localStorage.getItem("opencode-theme-id")).toBe("cascade")
+  })
+
+  test("uses the Cascade canvas in dark mode before mount", () => {
+    Object.defineProperty(window, "matchMedia", {
+      value: () =>
+        ({
+          matches: true,
+        }) as MediaQueryList,
+      configurable: true,
+    })
+
+    run()
+
+    expect(document.documentElement.dataset.colorScheme).toBe("dark")
+    expect(document.documentElement.style.backgroundColor).toBe("#14171c")
+  })
+
   test("migrates legacy oc-1 to oc-2 before mount", () => {
     localStorage.setItem("opencode-theme-id", "oc-1")
     localStorage.setItem("opencode-theme-css-light", "--background-base:#fff;")
@@ -41,6 +66,7 @@ describe("theme preload", () => {
     run()
 
     expect(document.documentElement.dataset.theme).toBe("nightowl")
+    expect(document.documentElement.style.backgroundColor).toBe("#fafafa")
     expect(document.getElementById("oc-theme-preload")?.textContent).toContain("--background-base:#fff;")
   })
 })

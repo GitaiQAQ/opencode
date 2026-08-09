@@ -133,6 +133,14 @@ const TargetSessionRoute = () => (
   </TargetServerRoute>
 )
 
+const EmbeddedTargetSessionRoute = () => (
+  <TargetServerRoute>
+    <LayoutProvider>
+      <TargetSessionRouteContent embedded />
+    </LayoutProvider>
+  </TargetServerRoute>
+)
+
 function LegacyTargetSessionRoute() {
   const params = useParams<{ serverKey: string; id: string }>()
   return (
@@ -563,6 +571,7 @@ export function AppInterface(props: {
   disableHealthCheck?: boolean
   startup?: Promise<void>
   serverScoped?: JSX.Element
+  bare?: boolean
 }) {
   // The visual new layout lives in the router root so it remains mounted across
   // route changes. Draft and session routes override only their server-bound data
@@ -593,7 +602,10 @@ export function AppInterface(props: {
                     <PermissionProvider>
                       <NotificationProvider>
                         <ServerShell>
-                          <Show when={useSettings().general.newLayoutDesigns()} fallback={routerProps.children}>
+                          <Show
+                            when={!props.bare && useSettings().general.newLayoutDesigns()}
+                            fallback={routerProps.children}
+                          >
                             <NewAppLayout serverScoped={props.serverScoped}>{routerProps.children}</NewAppLayout>
                           </Show>
                         </ServerShell>
@@ -602,7 +614,7 @@ export function AppInterface(props: {
                   </TabsProvider>
                 )}
               >
-                <Routes serverScoped={props.serverScoped} />
+                <Routes serverScoped={props.serverScoped} bare={props.bare} />
               </Dynamic>
             </Show>
           </ConnectionGate>
@@ -612,8 +624,12 @@ export function AppInterface(props: {
   )
 }
 
-function Routes(props: { serverScoped?: JSX.Element }) {
+function Routes(props: { serverScoped?: JSX.Element; bare?: boolean }) {
   const settings = useSettings()
+
+  if (props.bare) {
+    return <Route path="/server/:serverKey/session/:id" component={EmbeddedTargetSessionRoute} />
+  }
 
   return (
     <>

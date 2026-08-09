@@ -24,6 +24,23 @@
   }
 }
 
+[data-embed-panel="chat"] [data-embed-slot="diff"],
+[data-embed-panel="chat"] [data-embed-slot="shell"],
+[data-embed-panel="diff"] [data-embed-slot="chat"],
+[data-embed-panel="diff"] [data-embed-slot="shell"],
+[data-embed-panel="shell"] [data-embed-slot="chat"],
+[data-embed-panel="shell"] [data-embed-slot="diff"] {
+  display: none !important;
+}
+
+[data-embed-panel="chat"] [data-embed-slot="chat"],
+[data-embed-panel="diff"] [data-embed-slot="diff"],
+[data-embed-panel="shell"] [data-embed-slot="shell"] {
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 auto !important;
+}
+
 @layer components {
   [data-component="getting-started"] {
     container-type: inline-size;

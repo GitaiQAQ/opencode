@@ -1,6 +1,10 @@
 ;(function () {
   var key = "opencode-theme-id"
-  var themeId = localStorage.getItem(key) || "oc-2"
+  var themeId = localStorage.getItem(key)
+  if (!themeId) {
+    themeId = "cascade"
+    localStorage.setItem(key, themeId)
+  }
 
   if (themeId === "oc-1") {
     themeId = "oc-2"
@@ -12,14 +16,15 @@
   var scheme = localStorage.getItem("opencode-color-scheme") || "system"
   var isDark = scheme === "dark" || (scheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
   var mode = isDark ? "dark" : "light"
+  var background = themeId === "cascade" ? (isDark ? "#14171c" : "#f3f5f7") : isDark ? "#080808" : "#fafafa"
 
   document.documentElement.dataset.theme = themeId
   document.documentElement.dataset.colorScheme = mode
-  document.documentElement.style.backgroundColor = isDark ? "#080808" : "#fafafa"
+  document.documentElement.style.backgroundColor = background
 
   // Update theme-color meta tag to match app color scheme
   var metas = document.querySelectorAll("meta[name='theme-color']")
-  if (metas.length > 0) metas[0].setAttribute("content", isDark ? "#080808" : "#fafafa")
+  if (metas.length > 0) metas[0].setAttribute("content", background)
 
   if (themeId === "oc-2") return
 

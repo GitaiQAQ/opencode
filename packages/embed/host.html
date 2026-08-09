@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenCode Embed Host</title>
+    <style>
+      :root {
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        color-scheme: dark;
+        background: #14171c;
+        color: #e6ecf2;
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(18rem, 24rem) 1fr;
+        height: 100vh;
+        margin: 0;
+      }
+      form {
+        display: grid;
+        align-content: start;
+        gap: 0.75rem;
+        padding: 1rem;
+        background: #1a1f26;
+        border-right: 1px solid #262d37;
+      }
+      label {
+        display: grid;
+        gap: 0.25rem;
+        font-size: 0.8rem;
+        color: #8a95a3;
+      }
+      input,
+      select,
+      button {
+        box-sizing: border-box;
+        width: 100%;
+        border: 1px solid #303845;
+        border-radius: 0.375rem;
+        padding: 0.55rem 0.65rem;
+        background: #1a1f26;
+        color: #cfd6de;
+      }
+      button {
+        cursor: pointer;
+        background: #e8b04b;
+        color: #14171c;
+        border-color: #e8b04b;
+        font-weight: 600;
+      }
+      button:hover {
+        background: #f2c771;
+        border-color: #f2c771;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      output {
+        min-height: 1.25rem;
+        font:
+          0.75rem ui-monospace,
+          monospace;
+        color: #8a95a3;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="controls">
+      <strong>OpenCode Embed Host</strong>
+      <label>Server <input name="server" value="http://localhost:4096" required /></label>
+      <label>Session <input name="session" placeholder="ses_..." required /></label>
+      <label>
+        Panel
+        <select name="panel">
+          <option value="chat">Chat</option>
+          <option value="diff">Diff</option>
+          <option value="shell">Shell</option>
+        </select>
+      </label>
+      <label>Password <input name="password" type="password" autocomplete="off" /></label>
+      <button type="submit">Open panel</button>
+      <output id="status">Enter a real Session ID.</output>
+    </form>
+    <iframe id="panel" title="OpenCode embedded panel"></iframe>
+    <script type="module" src="/src/host.ts"></script>
+  </body>
+</html>

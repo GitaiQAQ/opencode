@@ -1,0 +1,40 @@
+{
+  "name": "opencode-embed",
+  "version": "0.0.0",
+  "description": "Static Web assets for embedding OpenCode session panels",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GitaiQAQ/opencode.git",
+    "directory": "packages/embed"
+  },
+  "homepage": "https://github.com/GitaiQAQ/opencode/tree/embed/packages/embed",
+  "keywords": [
+    "opencode",
+    "embed",
+    "iframe",
+    "coding-agent"
+  ],
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsgo -b",
+    "test": "bun test src"
+  },
+  "devDependencies": {
+    "@opencode-ai/app": "workspace:*",
+    "solid-js": "catalog:",
+    "@tsconfig/bun": "catalog:",
+    "@types/bun": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "vite": "catalog:"
+  }
+}

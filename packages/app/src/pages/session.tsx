@@ -144,10 +144,10 @@ async function runPromptRollbackMutation<T, R>(input: {
     })
 }
 
-export function SessionPage() {
+export function SessionPage(props: { embedded?: boolean } = {}) {
   return (
     <SessionProviders>
-      <Page />
+      <Page embedded={props.embedded} />
     </SessionProviders>
   )
 }
@@ -156,7 +156,7 @@ export function SessionPage() {
 // remount around the server-scoped providers. Nothing here may key on the
 // session ID: session tabs on the same server share this route instance, and
 // workspace-scoped state (terminal, directory providers) lives below.
-export function TargetSessionRouteContent() {
+export function TargetSessionRouteContent(props: { embedded?: boolean } = {}) {
   const params = useParams<{ serverKey: string; id: string }>()
   const serverSync = useServerSync()
   const directory = createMemo(() => serverSync().session.lineage.peek(params.id)?.session.directory)
@@ -166,7 +166,7 @@ export function TargetSessionRouteContent() {
     <TargetServerScopedProviders directory={directory} sessionID={() => params.id}>
       <TargetSessionSettingsCommand />
       <SessionRouteErrorBoundary sessionID={params.id} serverKey={requireServerKey(params.serverKey)} padded>
-        <ResolvedTargetSessionRoute />
+        <ResolvedTargetSessionRoute embedded={props.embedded} />
       </SessionRouteErrorBoundary>
     </TargetServerScopedProviders>
   )
@@ -243,7 +243,7 @@ function SessionErrorFallback(props: { error: unknown; sessionID?: string; serve
   return <ErrorPage error={props.error} />
 }
 
-function ResolvedTargetSessionRoute() {
+function ResolvedTargetSessionRoute(props: { embedded?: boolean }) {
   const params = useParams<{ serverKey: string; id: string }>()
   const tabs = useTabs()
   const sync = useServerSync()
@@ -272,7 +272,7 @@ function ResolvedTargetSessionRoute() {
     <Show when={directory()}>
       <SDKProvider directory={targetDirectory}>
         <DirectoryDataProvider directory={targetDirectory} server={serverKey}>
-          <TargetSessionPage />
+          <TargetSessionPage embedded={props.embedded} />
         </DirectoryDataProvider>
       </SDKProvider>
     </Show>
@@ -282,12 +282,12 @@ function ResolvedTargetSessionRoute() {
 // Owns the workspace-identity remount. Must not include the session ID in the
 // key: SessionPage handles session changes reactively, and remounting here
 // destroys workspace-scoped state (terminal PTYs, file/prompt providers).
-function TargetSessionPage() {
+function TargetSessionPage(props: { embedded?: boolean }) {
   const sdk = useSDK()
   const serverSDK = useServerSDK()
   return (
     <Show when={`${serverSDK().scope}\0${sdk().directory}`} keyed>
-      <SessionPage />
+      <SessionPage embedded={props.embedded} />
     </Show>
   )
 }
@@ -326,9 +326,13 @@ function SessionProviders(props: ParentProps) {
   )
 }
 
-function SessionRouteFrame(props: ParentProps<{ padded?: boolean }>) {
+function SessionRouteFrame(props: ParentProps<{ padded?: boolean; embedPanel?: "chat" | "diff" | "shell" }>) {
   return (
-    <div class="relative size-full overflow-hidden flex flex-col" classList={{ "p-2": props.padded }}>
+    <div
+      class="relative size-full overflow-hidden flex flex-col"
+      classList={{ "p-2": props.padded }}
+      data-embed-panel={props.embedPanel}
+    >
       {props.children}
     </div>
   )
@@ -350,7 +354,7 @@ function SessionPanelFrame(props: ParentProps<{ newLayout: boolean; raised?: boo
   )
 }
 
-export default function Page() {
+export default function Page(props: { embedded?: boolean } = {}) {
   const serverSync = useServerSync()
   const layout = useLayout()
   const local = useLocal()
@@ -371,6 +375,11 @@ export default function Page() {
   const location = useLocation()
   const navigate = useNavigate()
   const { params, sessionKey, workspaceKey, tabs, view } = useSessionLayout()
+  const embedPanel = createMemo(() => {
+    if (!props.embedded) return
+    const panel = new URLSearchParams(location.search).get("embed_panel")
+    if (panel === "chat" || panel === "diff" || panel === "shell") return panel
+  })
   const reviewMode = () => view().review.mode() ?? "git"
   const reviewFile = () => view().review.file()
   const sessionOwnership = createSessionOwnership(sessionKey)
@@ -531,6 +540,12 @@ export default function Page() {
     if (!view().reviewPanel.opened()) view().reviewPanel.open()
   }
 
+  createEffect(() => {
+    const panel = embedPanel()
+    if (panel === "diff") openReviewPanel()
+    if (panel === "shell" && !view().terminal.opened()) view().terminal.open()
+  })
+
   const info = createMemo(() => (params.id ? sync().session.get(params.id) : undefined))
   const isChildSession = createMemo(() => !!info()?.parentID)
   const canReview = createMemo(() => !!sync().project)
@@ -666,11 +681,13 @@ export default function Page() {
     return list
   })
   const mobileChanges = createMemo(() => !isDesktop() && store.mobileTab === "changes")
-  const wantsReview = createMemo(() =>
-    isDesktop()
-      ? desktopFileTreeOpen() ||
-        (desktopReviewOpen() && (activeTab() === "review" || (newSessionDesign() && !!activeFileTab())))
-      : store.mobileTab === "changes",
+  const wantsReview = createMemo(
+    () =>
+      embedPanel() === "diff" ||
+      (isDesktop()
+        ? desktopFileTreeOpen() ||
+          (desktopReviewOpen() && (activeTab() === "review" || (newSessionDesign() && !!activeFileTab())))
+        : store.mobileTab === "changes"),
   )
   const vcsMode = createMemo<VcsMode | undefined>(() => {
     const mode = reviewMode()
@@ -2061,7 +2078,15 @@ export default function Page() {
   const sessionPanelContent = () => (
     <>
       {sessionSync() ?? ""}
-      <Show when={!isDesktop() && !!params.id && settings.general.newLayoutDesigns() && !mobileTabsBottom()}>
+      <Show
+        when={
+          !isDesktop() &&
+          !!params.id &&
+          settings.general.newLayoutDesigns() &&
+          !mobileTabsBottom() &&
+          embedPanel() !== "chat"
+        }
+      >
         {mobileTabs(true)}
       </Show>
       <div class="flex-1 min-h-0 overflow-hidden">
@@ -2242,23 +2267,28 @@ export default function Page() {
           )
         }}
       </Show>
-      <Show when={!!params.id && mobileTabsBottom()}>{mobileTabs(true, true)}</Show>
+      <Show when={!!params.id && mobileTabsBottom() && embedPanel() !== "chat"}>{mobileTabs(true, true)}</Show>
     </>
   )
 
   return (
-    <SessionRouteFrame>
-      <SessionHeader />
+    <SessionRouteFrame embedPanel={embedPanel()}>
+      <Show when={!embedPanel()}>
+        <SessionHeader />
+      </Show>
       <div
         ref={panelRow}
         class="flex-1 min-h-0 flex flex-col md:flex-row"
         classList={{
-          "gap-2 p-2": settings.general.newLayoutDesigns(),
+          "gap-2 p-2": settings.general.newLayoutDesigns() && !embedPanel(),
         }}
       >
-        <Show when={!isDesktop() && !!params.id && !settings.general.newLayoutDesigns()}>{mobileTabs()}</Show>
+        <Show when={!embedPanel() && !isDesktop() && !!params.id && !settings.general.newLayoutDesigns()}>
+          {mobileTabs()}
+        </Show>
 
         <div
+          data-embed-slot="chat"
           classList={{
             "@container relative shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none transition-[width]": true,
             "duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] motion-reduce:transition-none":
@@ -2282,7 +2312,7 @@ export default function Page() {
             </SessionPanelFrame>
           )}
 
-          <Show when={desktopSessionResizeOpen()}>
+          <Show when={!embedPanel() && desktopSessionResizeOpen()}>
             <div onPointerDown={() => size.start()}>
               <ResizeHandle
                 classList={{
@@ -2301,29 +2331,39 @@ export default function Page() {
           </Show>
         </div>
 
-        <Show when={!newSessionDesign() && desktopSidePanelOpen()}>
-          <Suspense>
-            <SessionSidePanel
-              canReview={canReview}
-              diffs={reviewDiffs}
-              diffsReady={reviewReady}
-              empty={reviewEmptyText}
-              hasReview={hasReview}
-              reviewHasFocusableContent={hasReview}
-              reviewCount={reviewCount}
-              reviewPanel={reviewPanel}
-              activeDiff={activeReviewFile()}
-              focusReviewDiff={focusReviewDiff}
-              reviewSnap={ui.reviewSnap}
-              size={size}
-            />
-          </Suspense>
+        <Show when={!newSessionDesign() && (desktopSidePanelOpen() || embedPanel() === "diff")}>
+          <div class="contents" data-embed-slot="diff">
+            <Suspense>
+              <SessionSidePanel
+                canReview={canReview}
+                diffs={reviewDiffs}
+                diffsReady={reviewReady}
+                empty={reviewEmptyText}
+                hasReview={hasReview}
+                reviewHasFocusableContent={hasReview}
+                reviewCount={reviewCount}
+                reviewPanel={reviewPanel}
+                activeDiff={activeReviewFile()}
+                focusReviewDiff={focusReviewDiff}
+                reviewSnap={ui.reviewSnap}
+                size={size}
+                embedded={embedPanel() === "diff"}
+              />
+            </Suspense>
+          </div>
         </Show>
         <Show when={newSessionDesign()}>
-          <Show when={isDesktop() ? desktopV2PanelLayout().visible : terminalOpen()}>
+          <Show
+            when={
+              embedPanel() === "diff" ||
+              (isDesktop()
+                ? desktopV2PanelLayout().visible
+                : (!embedPanel() || embedPanel() === "shell") && terminalOpen())
+            }
+          >
             <div class="min-w-0 h-full flex flex-1 flex-col">
-              <Show when={isDesktop() && (desktopV2ReviewOpen() || desktopFileTreeOpen())}>
-                <div class="min-h-0 flex-1">
+              <Show when={embedPanel() === "diff" || (isDesktop() && (desktopV2ReviewOpen() || desktopFileTreeOpen()))}>
+                <div class="min-h-0 flex-1" data-embed-slot="diff">
                   <Suspense>
                     <SessionSidePanel
                       canReview={canReview}
@@ -2347,11 +2387,12 @@ export default function Page() {
                       reviewSnap={ui.reviewSnap}
                       size={size}
                       stacked={desktopV2PanelLayout().stacked}
+                      embedded={embedPanel() === "diff"}
                     />
                   </Suspense>
                 </div>
               </Show>
-              <Show when={desktopV2PanelLayout().stacked}>
+              <Show when={!embedPanel() && desktopV2PanelLayout().stacked}>
                 <div class="relative h-2 shrink-0" onPointerDown={() => size.start()}>
                   <ResizeHandle
                     class="!relative !inset-auto !h-full !w-full !transform-none"
@@ -2368,14 +2409,15 @@ export default function Page() {
                   />
                 </div>
               </Show>
-              <Show when={terminalOpen()}>
+              <Show when={(!embedPanel() || embedPanel() === "shell") && terminalOpen()}>
                 <div
+                  data-embed-slot="shell"
                   classList={{
                     "min-h-0 shrink-0": desktopV2PanelLayout().stacked,
                     "min-h-0 flex-1": !desktopV2PanelLayout().stacked,
                   }}
                 >
-                  <TerminalPanelV2 stacked={desktopV2PanelLayout().stacked} />
+                  <TerminalPanelV2 stacked={desktopV2PanelLayout().stacked} embedded={embedPanel() === "shell"} />
                 </div>
               </Show>
             </div>
@@ -2383,8 +2425,8 @@ export default function Page() {
         </Show>
       </div>
 
-      <Show when={!newSessionDesign()}>
-        <TerminalPanel />
+      <Show when={!newSessionDesign() && (embedPanel() === "shell" || !embedPanel())}>
+        <TerminalPanel embedded={embedPanel() === "shell"} />
       </Show>
     </SessionRouteFrame>
   )

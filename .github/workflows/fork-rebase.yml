@@ -1,0 +1,128 @@
+name: Rebase fork onto upstream
+
+on:
+  push:
+    branches:
+      - embed
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Fork branch to rebase
+        required: false
+        type: string
+      publish:
+        description: Publish opencode-embed after a successful changed rebase
+        required: true
+        default: true
+        type: boolean
+      force_publish:
+        description: Publish even when the rebase does not change the branch (use for the first release only)
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  group: fork-rebase-${{ inputs.branch || vars.FORK_BRANCH || 'embed' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.result.outputs.changed }}
+      rebased_sha: ${{ steps.result.outputs.sha }}
+    env:
+      FORK_BRANCH: ${{ inputs.branch || vars.FORK_BRANCH || 'embed' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin fork and upstream refs
+        run: |
+          git remote add upstream https://github.com/anomalyco/opencode.git
+          git fetch --no-tags upstream refs/heads/dev:refs/remotes/upstream/dev
+          git fetch --no-tags origin "refs/heads/$FORK_BRANCH:refs/remotes/fork-target/$FORK_BRANCH"
+          FORK_REMOTE_SHA="$(git rev-parse "refs/remotes/fork-target/$FORK_BRANCH")"
+          echo "FORK_REMOTE_SHA=$FORK_REMOTE_SHA" >> "$GITHUB_ENV"
+          git checkout --detach "$FORK_REMOTE_SHA"
+
+      - name: Rebase patch series
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rebase refs/remotes/upstream/dev
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          install-flags: --frozen-lockfile
+
+      - name: Validate App seam
+        working-directory: packages/app
+        run: bun typecheck
+
+      - name: Validate embed package
+        working-directory: packages/embed
+        run: bun test src && bun typecheck && bun run build
+
+      - name: Record validated rebase
+        id: result
+        run: |
+          REBASED_SHA="$(git rev-parse HEAD)"
+          echo "sha=$REBASED_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$REBASED_SHA" = "$FORK_REMOTE_SHA" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push rebased branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: git push --force-with-lease="refs/heads/$FORK_BRANCH:$FORK_REMOTE_SHA" "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$FORK_BRANCH"
+
+  publish-npm:
+    needs: rebase
+    if: >-
+      (github.event_name != 'workflow_dispatch' || inputs.publish) &&
+      (github.event_name == 'push' || needs.rebase.outputs.changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.force_publish))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout validated rebase
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.rebase.outputs.rebased_sha }}
+          fetch-depth: 1
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          install-flags: --frozen-lockfile
+
+      - name: Configure npm trusted publishing
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Install an OIDC-capable npm CLI
+        run: npm install --global npm@11.17.0
+
+      - name: Generate embed version
+        id: version
+        run: bun script/embed-version.ts --github-output
+
+      - name: Build and publish opencode-embed
+        run: bun script/publish-embed-npm.ts
+        env:
+          OPENCODE_VERSION: ${{ steps.version.outputs.version }}

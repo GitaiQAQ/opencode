@@ -1,0 +1,11 @@
+{
+  "extends": "../app/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun", "vite/client"],
+    "composite": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true
+  },
+  "include": ["src", "../app/src/env.d.ts", "../ui/src/custom-elements.d.ts"]
+}
